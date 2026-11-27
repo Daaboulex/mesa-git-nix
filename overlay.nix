@@ -124,6 +124,7 @@ let
       # default build's recipe stays identical to the validated nixpkgs mesa
       # build — only the git src differs. Custom builds narrow to the selection.
       effectiveGallium = if galliumDrivers != null then galliumDrivers else mesa.galliumDrivers or [ ];
+      effectiveVulkan = if vulkanDrivers != null then vulkanDrivers else mesa.vulkanDrivers or [ ];
 
       # d3d12 produces spirv2dxil; asahi/panfrost produce cross_tools binaries.
       # Keyed off the effective list (not a "is this a custom build?" guard): the
@@ -254,6 +255,37 @@ let
           moveToOutput bin/spirv2dxil $spirv2dxil
           moveToOutput "lib/libspirv_to_dxil*" $spirv2dxil
         ''}
+      '';
+
+      doInstallCheck = true;
+      nativeInstallCheckInputs = [ prev.jq ];
+      installCheckPhase = ''
+        runHook preInstallCheck
+        shopt -s nullglob
+        icds=("$out"/share/vulkan/icd.d/*.json)
+        if [ "''${#icds[@]}" -ne ${toString (builtins.length effectiveVulkan)} ]; then
+          echo "mesa-git: $out/share/vulkan/icd.d holds ''${#icds[@]} Vulkan ICD manifests for the ${toString (builtins.length effectiveVulkan)} Vulkan drivers built: ${lib.concatStringsSep "," effectiveVulkan}"
+          exit 1
+        fi
+        for manifest in "''${icds[@]}" "$out"/share/vulkan/{im,ex}plicit_layer.d/*.json "$out"/share/glvnd/egl_vendor.d/*.json; do
+          library=$(jq -r '(.ICD // .layer).library_path' "$manifest")
+          if [ ! -f "$library" ]; then
+            echo "mesa-git: $manifest names the library $library, which is not a file"
+            exit 1
+          fi
+        done
+        shopt -u nullglob
+        rusticl=$(<"$opencl/etc/OpenCL/vendors/rusticl.icd")
+        if [ ! -f "$rusticl" ]; then
+          echo "mesa-git: the OpenCL ICD names $rusticl, which is not a file"
+          exit 1
+        fi
+        dangling=$(find "$out" -xtype l)
+        if [ -n "$dangling" ]; then
+          echo "mesa-git: links in $out point at nothing: $dangling"
+          exit 1
+        fi
+        runHook postInstallCheck
       '';
 
       env = (old.env or { }) // {
