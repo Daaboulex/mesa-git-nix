@@ -94,19 +94,33 @@ log "Date: $DATE"
 
 # --- Extract version string ---
 log "Extracting Mesa version string..."
-VERSION_STRING="$CURRENT_VERSION"
-# Mesa uses a VERSION file (or inline in meson.build for older commits)
 VERSION_URL="https://gitlab.freedesktop.org/mesa/mesa/-/raw/${REV}/VERSION"
-MESA_VERSION=$(curl -sfL "$VERSION_URL" | head -1 | tr -d '[:space:]') || true
-if [ -z "$MESA_VERSION" ]; then
-  # Fallback: inline version in meson.build project() declaration
-  MESON_URL="https://gitlab.freedesktop.org/mesa/mesa/-/raw/${REV}/meson.build"
-  MESA_VERSION=$(curl -sfL "$MESON_URL" | head -10 | grep -oP "version\s*:\s*'\K[^']+" | head -1) || true
+if ! VERSION_RESPONSE=$(curl -sSL -w '\n%{http_code}' "$VERSION_URL"); then
+  err "Reading Mesa's VERSION at ${REV:0:12} got no HTTP answer: $VERSION_URL"
+  output "updated" "false"
+  exit 2
 fi
-if [ -n "$MESA_VERSION" ]; then
-  VERSION_STRING="${MESA_VERSION}"
-  log "Mesa version: $VERSION_STRING"
+HTTP_STATUS=${VERSION_RESPONSE##*$'\n'}
+case "$HTTP_STATUS" in
+200) ;;
+403 | 429 | 5??)
+  err "Reading Mesa's VERSION at ${REV:0:12} got HTTP $HTTP_STATUS, retried next run: $VERSION_URL"
+  output "updated" "false"
+  exit 2
+  ;;
+*)
+  err "Mesa's VERSION at ${REV:0:12} answered HTTP $HTTP_STATUS: $VERSION_URL"
+  output "error_type" "version-read"
+  exit 1
+  ;;
+esac
+VERSION_STRING=$(tr -d '[:space:]' <<<"${VERSION_RESPONSE%$'\n'*}")
+if ! [[ $VERSION_STRING =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+  err "Mesa's VERSION at ${REV:0:12} reads '$VERSION_STRING', which is not a version: $VERSION_URL"
+  output "error_type" "version-read"
+  exit 1
 fi
+log "Mesa version: $VERSION_STRING, was $CURRENT_VERSION"
 
 # --- Update version.json ---
 log "Updating version.json..."
