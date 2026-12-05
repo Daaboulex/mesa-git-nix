@@ -8,7 +8,6 @@ in
 {
   meta = {
     reason = "mesa main folded the booleans amdgpu-virtio and amd-use-llvm into the array option amd-options, and its deprecation shim cannot map nixpkgs' -Damdgpu-virtio=true onto an array, so meson refuses it at configure";
-    added = "2026-11-04";
     upstream = "https://gitlab.freedesktop.org/mesa/mesa/-/commit/175f0718df1cb3d97364c09ec6e82df6c53c1a5e";
   };
   dropWhen = pkgs: !builtins.any (isLegacy pkgs.lib) pkgs.mesa-git.mesonFlags;
