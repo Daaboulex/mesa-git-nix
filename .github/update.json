@@ -5,6 +5,9 @@
     "url": "https://gitlab.freedesktop.org/mesa/mesa.git",
     "branch": "main"
   },
+  "alsoInNixpkgs": {
+    "mesa": "Built from upstream's main branch every day, where nixpkgs follows the stable releases."
+  },
   "description": "Mesa (git main) packaged for NixOS - bleeding-edge overlay, vendor-aware driver presets, and a NixOS module",
   "topics": [
     "nix",
