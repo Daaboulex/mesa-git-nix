@@ -4,8 +4,8 @@ let
 in
 {
   meta = {
-    reason = "mesa main requires DirectX-Headers ${version} or newer while nixpkgs still ships an older one, so meson refuses the build at configure; mesa-git builds against DirectX-Headers ${version}, the release mesa's own CI moved to, until nixpkgs carries it";
-    upstream = "https://github.com/NixOS/nixpkgs/pull/538282";
+    reason = "mesa main requires DirectX-Headers ${version} or newer while nixpkgs still ships an older one, so meson refuses the build at configure; mesa-git builds against DirectX-Headers ${version}, the release mesa's own CI moved to, until nixpkgs moves its directx-headers package to that version";
+    upstream = "https://github.com/NixOS/nixpkgs/blob/nixos-unstable/pkgs/by-name/di/directx-headers/package.nix";
   };
   dropWhen = pkgs: pkgs.lib.versionAtLeast pkgs.directx-headers.version version;
   overlay =
