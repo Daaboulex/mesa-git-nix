@@ -9,13 +9,10 @@ under the MIT license. This flake tracks the Git HEAD of its `main` branch.
 
 ## Why track main
 
-nixpkgs-unstable tracks Mesa stable releases. Mesa `main` often contains
-unreleased driver optimizations weeks or months before a stable cut:
-
-- RDNA 4 / GFX12: RadeonSI compute dispatch, buffer/image clears, shader
-  improvements
-- RADV: Vulkan driver fixes, new extensions, performance tuning
-- NVK / ANV / etc.: ongoing Vulkan and OpenGL improvements across all drivers
+nixpkgs packages Mesa's releases. A driver change lands in `main` weeks or
+months before a release carries it. This flake is for a machine that needs such
+a change now: a GPU too new for the last release, an extension a program asks
+for, or a fix that is merged and not released.
 
 ## An override, not a rewrite
 

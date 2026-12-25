@@ -86,6 +86,32 @@
             inherit (pkgs) mesa-git-32;
           };
 
+          checks.renders-in-software = inputs.std.lib.inBareSession {
+            inherit pkgs;
+            name = "mesa-git-renders-in-software";
+            nativeBuildInputs = [
+              pkgs.mesa-git.llvmpipeHook
+              pkgs.mesa-demos
+              pkgs.vulkan-tools
+            ];
+            script = ''
+              shows() {
+                if ! grep -q "$2" "$1"; then
+                  cat "$1"
+                  echo "$1 does not name $2"
+                  exit 1
+                fi
+              }
+              eglinfo -B -p wayland >opengl 2>&1
+              vulkaninfo --summary >vulkan 2>&1
+              for api in opengl vulkan; do
+                shows "$api" 'llvmpipe (LLVM'
+                shows "$api" 'Mesa ${pkgs.lib.head (pkgs.lib.splitString "-" pkgs.mesa-git.version)}'
+              done
+              vkcube --wsi wayland --c 60
+            '';
+          };
+
           checks.module-eval-nixos = moduleEval { };
           checks.module-eval-nixos-drivers = moduleEval { drivers = [ "amd" ]; };
         };

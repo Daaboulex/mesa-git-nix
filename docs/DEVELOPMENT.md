@@ -21,6 +21,11 @@ evaluation check.
 `nix build .#mesa-git` builds the package. `nix eval .#mesa-git.version`
 confirms the pinned commit and the version string.
 
+The check `renders-in-software` starts a compositor in the Nix sandbox and draws
+in it with this build: OpenGL through `eglinfo`, Vulkan through `vulkaninfo` and
+`vkcube`. It uses Mesa's software drivers, so it proves the libraries and their
+loaders, and no GPU's driver.
+
 CI is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
 ## The pinned commit
