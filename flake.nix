@@ -56,6 +56,25 @@
             inherit system;
             overlays = [ self.overlays.default ];
           };
+          moduleEval =
+            settings:
+            inputs.std.lib.nixosModuleCheck {
+              inherit (inputs) nixpkgs;
+              inherit system;
+              overlays = [ self.overlays.default ];
+              module = ./module.nix;
+              config = {
+                # why: NixOS reads neither graphics package while these are off
+                hardware.graphics = {
+                  enable = true;
+                  enable32Bit = system == "x86_64-linux";
+                };
+                mesa-git = {
+                  enable = true;
+                }
+                // settings;
+              };
+            };
         in
         {
           packages = {
@@ -67,13 +86,8 @@
             inherit (pkgs) mesa-git-32;
           };
 
-          checks.module-eval-nixos = inputs.std.lib.nixosModuleCheck {
-            inherit (inputs) nixpkgs;
-            inherit system;
-            overlays = [ self.overlays.default ];
-            module = ./module.nix;
-            config.mesa-git.enable = true;
-          };
+          checks.module-eval-nixos = moduleEval { };
+          checks.module-eval-nixos-drivers = moduleEval { drivers = [ "amd" ]; };
         };
     };
 }
