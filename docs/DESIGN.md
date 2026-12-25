@@ -22,7 +22,8 @@ unreleased driver optimizations weeks or months before a stable cut:
 The overlay overrides nixpkgs' `mesa` through `overrideAttrs`, so no
 derivation rewrite is needed. It sets `version`, `src`, `patches`,
 `postPatch`, `outputs`, `mesonFlags`, `postInstall`,
-`env.MESON_PACKAGE_CACHE_DIR` and `meta.description`. See
+`env.MESON_PACKAGE_CACHE_DIR` and `meta.description`, and for the install
+check `doInstallCheck`, `nativeInstallCheckInputs` and `installCheckPhase`. See
 [`overlay.nix`](../overlay.nix) for each one.
 
 `postInstall` is nixpkgs' own. A build narrowed to some drivers leaves out the

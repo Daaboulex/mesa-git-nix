@@ -15,7 +15,8 @@ Type: `boolean`. Default: `false`.
 ### `mesa-git.drivers`
 
 GPU vendors to compile drivers for. Only the selected vendor drivers
-plus common essentials (llvmpipe, zink, virgl, swrast) are built.
+plus common essentials (llvmpipe, softpipe, zink, virgl, swrast,
+virtio) are built.
 
 Use multiple entries for multi-GPU setups (e.g. Intel iGPU + NVIDIA dGPU).
 An empty list (default) builds all drivers.
