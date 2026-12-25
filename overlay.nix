@@ -231,31 +231,14 @@ let
 
       mesonFlags = filterMesonFlags (overrideDriverFlags (old.mesonFlags or [ ]));
 
-      # Rewrite postInstall to only move outputs that actually exist
-      postInstall = ''
-        # cross_tools: only move if the drivers that produce them are built
-        ${lib.optionalString hasCrossToolDrivers ''
-          moveToOutput bin/asahi_clc $cross_tools
-          moveToOutput bin/intel_clc $cross_tools
-          moveToOutput bin/mesa_clc $cross_tools
-          moveToOutput bin/panfrost_compile $cross_tools
-          moveToOutput bin/panfrost_texfeatures $cross_tools
-          moveToOutput bin/panfrostdump $cross_tools
-          moveToOutput bin/pco_clc $cross_tools
-          moveToOutput bin/vtn_bindgen2 $cross_tools
-        ''}
-
-        # OpenCL (always built — rusticl is enabled by default)
-        moveToOutput "lib/lib*OpenCL*" $opencl
-        mkdir -p $opencl/etc/OpenCL/vendors/
-        echo $opencl/lib/libRusticlOpenCL.so > $opencl/etc/OpenCL/vendors/rusticl.icd
-
-        # spirv2dxil: only present when d3d12 gallium driver is built
-        ${lib.optionalString hasD3d12 ''
-          moveToOutput bin/spirv2dxil $spirv2dxil
-          moveToOutput "lib/libspirv_to_dxil*" $spirv2dxil
-        ''}
-      '';
+      # why: a narrowed build has no cross_tools or spirv2dxil output for nixpkgs' lines to fill
+      postInstall = lib.concatStringsSep "\n" (
+        lib.filter (
+          line:
+          (hasCrossToolDrivers || !lib.hasInfix "$cross_tools" line)
+          && (hasD3d12 || !lib.hasInfix "$spirv2dxil" line)
+        ) (lib.splitString "\n" old.postInstall)
+      );
 
       doInstallCheck = true;
       nativeInstallCheckInputs = [ prev.jq ];

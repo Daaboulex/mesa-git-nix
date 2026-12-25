@@ -25,6 +25,9 @@ derivation rewrite is needed. It sets `version`, `src`, `patches`,
 `env.MESON_PACKAGE_CACHE_DIR` and `meta.description`. See
 [`overlay.nix`](../overlay.nix) for each one.
 
+`postInstall` is nixpkgs' own. A build narrowed to some drivers leaves out the
+lines for an output it does not have.
+
 Every other attribute, build inputs and `postFixup` among them, is inherited
 from nixpkgs. The files under [`overlays/`](../overlays/) are temporary fixes
 applied on top of that override.
@@ -37,7 +40,7 @@ applied on top of that override.
    option definition from
    [`clang-libdir-option.meson`](../clang-libdir-option.meson).
 2. The Rusticl ICD install. Auto-installing the `.icd` file is disabled, and
-   the overlay's own `postInstall` writes it with an absolute Nix store path.
+   nixpkgs' `postInstall` writes it with an absolute Nix store path.
 3. The `mesa-gl-headers` check. It is skipped entirely, since git main headers
    diverge from the pinned release headers package.
 
