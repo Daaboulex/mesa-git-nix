@@ -5,12 +5,7 @@ let
   versionInfo = builtins.fromJSON (builtins.readFile ./version.json);
   rustDeps = lib.importJSON ./wraps.json;
 
-  # mesa main's libdrm floor is the max across enabled drivers (meson
-  # `_drm_amdgpu_ver`); the AMDGPU driver currently sets it highest. We do NOT
-  # fork libdrm — nixpkgs ships mesa's whole coupled dependency set in lockstep,
-  # so mesa inherits it directly. We only assert the floor (inside mesaGitOverride
-  # below) so a consumer pinned to an older nixpkgs gets a clear message instead of a deep
-  # meson configure error. Bump this when mesa raises `_drm_amdgpu_ver`.
+  # why: the `amdgpu` entry of `_libdrm_checks` in Mesa's meson.build, which refuses an older libdrm at configure
   mesaAmdgpuLibdrmFloor = "2.4.133";
 
   # Build the Rust crate package cache from our wraps.json.
@@ -185,7 +180,7 @@ let
     # infinitely through nixpkgs' by-name overlay. Both arches share this libdrm.
     assert lib.assertMsg (lib.versionAtLeast prev.libdrm.version mesaAmdgpuLibdrmFloor) ''
       mesa-git: nixpkgs libdrm ${prev.libdrm.version} is older than ${mesaAmdgpuLibdrmFloor},
-      the floor mesa main's AMDGPU driver requires (meson _drm_amdgpu_ver). nixos-unstable
+      the floor mesa main's AMDGPU driver requires (_libdrm_checks in meson.build). nixos-unstable
       has shipped libdrm >= ${mesaAmdgpuLibdrmFloor} since 2026-04-27 — update your nixpkgs input.'';
     mesa.overrideAttrs (old: {
       version = "${versionInfo.version}-${builtins.substring 0 7 versionInfo.rev}";
