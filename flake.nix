@@ -18,9 +18,6 @@
   outputs =
     inputs@{ flake-parts, self, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
-      # mesa-git builds on both arches; the 32-bit variant (mesa-git-32 via
-      # pkgsi686Linux) and the module's package32 stay x86_64-only -- aarch64 has
-      # no pkgsi686Linux, so they are simply absent there (declared == built).
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -57,7 +54,6 @@
         let
           pkgs = import inputs.nixpkgs {
             inherit system;
-            config.allowUnfree = true;
             overlays = [ self.overlays.default ];
           };
         in
@@ -66,6 +62,7 @@
             inherit (pkgs) mesa-git;
             default = pkgs.mesa-git;
           }
+          # why: nixpkgs has a 32-bit package set on x86_64 only
           // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
             inherit (pkgs) mesa-git-32;
           };
@@ -75,10 +72,7 @@
             inherit system;
             overlays = [ self.overlays.default ];
             module = ./module.nix;
-            config = {
-              nixpkgs.config.allowUnfree = true;
-              mesa-git.enable = true;
-            };
+            config.mesa-git.enable = true;
           };
         };
     };
