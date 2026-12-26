@@ -103,78 +103,7 @@ let
   # Core override — applies git source + patches to any mesa derivation
   # ===========================================================================
   mesaGitOverride =
-    baseMesa:
-    {
-      galliumDrivers ? null,
-      vulkanDrivers ? null,
-    }:
-    let
-      # libdrm (and the rest of mesa's build closure) is inherited from nixpkgs,
-      # which keeps it in lockstep with mesa. Per-arch is automatic:
-      # pkgsi686Linux.mesa already carries the 32-bit libdrm.
-      mesa = baseMesa;
-
-      # Effective gallium driver list for output/postInstall decisions. With no
-      # custom selection this resolves to nixpkgs' own curated list, so the
-      # default build's recipe stays identical to the validated nixpkgs mesa
-      # build — only the git src differs. Custom builds narrow to the selection.
-      effectiveGallium = if galliumDrivers != null then galliumDrivers else mesa.galliumDrivers or [ ];
-      effectiveVulkan = if vulkanDrivers != null then vulkanDrivers else mesa.vulkanDrivers or [ ];
-
-      # d3d12 produces spirv2dxil; asahi/panfrost produce cross_tools binaries.
-      # Keyed off the effective list (not a "is this a custom build?" guard): the
-      # default build keeps every output nixpkgs produces because it builds the
-      # full driver set, and a custom build keeps only the outputs its selected
-      # drivers actually generate. Decoupling these from the flags is what broke
-      # the default build before — outputs were dropped while the drivers that
-      # populate them were still being built.
-      hasD3d12 = builtins.elem "d3d12" effectiveGallium;
-      hasAsahi = builtins.elem "asahi" effectiveGallium;
-      hasPanfrost = builtins.elem "panfrost" effectiveGallium;
-      hasCrossToolDrivers = hasAsahi || hasPanfrost;
-
-      # Replace driver flags in mesonFlags if custom lists are provided
-      overrideDriverFlags =
-        flags:
-        let
-          isDriverFlag = f: lib.hasPrefix "-Dgallium-drivers=" f || lib.hasPrefix "-Dvulkan-drivers=" f;
-          filtered = builtins.filter (f: !isDriverFlag f) flags;
-        in
-        # No custom selection -> keep nixpkgs' explicit driver flags verbatim.
-        # Stripping them would drop mesa to meson's `auto` driver set, silently
-        # diverging the default build from the validated nixpkgs recipe.
-        if galliumDrivers == null && vulkanDrivers == null then
-          flags
-        else
-          filtered
-          ++ lib.optional (galliumDrivers != null) (
-            lib.mesonOption "gallium-drivers" (lib.concatStringsSep "," galliumDrivers)
-          )
-          ++ lib.optional (vulkanDrivers != null) (
-            lib.mesonOption "vulkan-drivers" (lib.concatStringsSep "," vulkanDrivers)
-          );
-
-      # Filter outputs: remove spirv2dxil/cross_tools when their drivers aren't built
-      filterOutputs =
-        outputs:
-        builtins.filter (
-          o: (o != "spirv2dxil" || hasD3d12) && (o != "cross_tools" || hasCrossToolDrivers)
-        ) outputs;
-
-      # Filter mesonFlags: remove tool/compiler flags when cross_tools drivers aren't built
-      filterMesonFlags =
-        flags:
-        if hasCrossToolDrivers then
-          flags
-        else
-          builtins.filter (
-            f:
-            !(lib.hasPrefix "-Dtools=" f)
-            && !(lib.hasPrefix "-Dinstall-mesa-clc=" f)
-            && !(lib.hasPrefix "-Dinstall-precomp-compiler=" f)
-          ) flags;
-
-    in
+    baseMesa: chosenDrivers:
     # Floor check is value-level (per package), not set-level: a set-level assert
     # would force `prev.libdrm` during attribute-name resolution and recurse
     # infinitely through nixpkgs' by-name overlay. Both arches share this libdrm.
@@ -182,98 +111,147 @@ let
       mesa-git: nixpkgs libdrm ${prev.libdrm.version} is older than ${mesaAmdgpuLibdrmFloor},
       the floor mesa main's AMDGPU driver requires (_libdrm_checks in meson.build). nixos-unstable
       has shipped libdrm >= ${mesaAmdgpuLibdrmFloor} since 2026-04-27 — update your nixpkgs input.'';
-    mesa.overrideAttrs (old: {
-      version = "${versionInfo.version}-${builtins.substring 0 7 versionInfo.rev}";
+    (baseMesa.override chosenDrivers).overrideAttrs (
+      old:
+      let
+        inherit (old.passthru) galliumDrivers vulkanDrivers;
 
-      src = prev.fetchFromGitLab {
-        domain = "gitlab.freedesktop.org";
-        owner = "mesa";
-        repo = "mesa";
-        inherit (versionInfo) rev hash;
-      };
+        # d3d12 produces spirv2dxil; asahi/panfrost produce cross_tools binaries.
+        hasD3d12 = builtins.elem "d3d12" galliumDrivers;
+        hasCrossToolDrivers =
+          builtins.elem "asahi" galliumDrivers || builtins.elem "panfrost" galliumDrivers;
 
-      # nixpkgs' opencl.patch targets specific line numbers that won't match git main.
-      # The underlying changes (clang-libdir option, rusticl ICD install disable) are
-      # handled: clang-libdir is passed via mesonFlags, and the ICD path is reconstructed
-      # in postInstall. We reapply just the functional parts via postPatch.
-      patches = [ ];
+        # Filter outputs: remove spirv2dxil/cross_tools when their drivers aren't built
+        filterOutputs =
+          outputs:
+          builtins.filter (
+            o: (o != "spirv2dxil" || hasD3d12) && (o != "cross_tools" || hasCrossToolDrivers)
+          ) outputs;
 
-      postPatch = patchAssertions + ''
-        patchShebangs .
+        # Filter mesonFlags: remove tool/compiler flags when cross_tools drivers aren't built
+        filterMesonFlags =
+          flags:
+          if hasCrossToolDrivers then
+            flags
+          else
+            builtins.filter (
+              f:
+              !(lib.hasPrefix "-Dtools=" f)
+              && !(lib.hasPrefix "-Dinstall-mesa-clc=" f)
+              && !(lib.hasPrefix "-Dinstall-precomp-compiler=" f)
+            ) flags;
+      in
+      {
+        version = "${versionInfo.version}-${builtins.substring 0 7 versionInfo.rev}";
 
-        # Replicate opencl.patch effect: use clang-libdir meson option instead of
-        # the LLVM cmake query. Fail loud if the upstream pattern is gone so an
-        # auto-update bump surfaces the drift instead of silently shipping a
-        # broken OpenCL build.
-        substituteInPlace meson.build \
-          --replace-fail "dep_llvm.get_variable(cmake : 'LLVM_LIBRARY_DIR', configtool: 'libdir')" \
-                         "get_option('clang-libdir')"
+        src = prev.fetchFromGitLab {
+          domain = "gitlab.freedesktop.org";
+          owner = "mesa";
+          repo = "mesa";
+          inherit (versionInfo) rev hash;
+        };
 
-        present meson.options "option(" "meson.options holds Mesa's build options"
-        if ! grep -qF "clang-libdir" meson.options; then
-          cat ${./clang-libdir-option.meson} >> meson.options
-        fi
-        landed meson.options "clang-libdir" "meson.options declares clang-libdir"
+        # nixpkgs' opencl.patch targets specific line numbers that won't match git main.
+        # The underlying changes (clang-libdir option, rusticl ICD install disable) are
+        # handled: clang-libdir is passed via mesonFlags, and the ICD path is reconstructed
+        # in postInstall. We reapply just the functional parts via postPatch.
+        patches = [ ];
 
-        sed -i '/configure_file/,/^)/{s/install : true/install : false/}' \
-          src/gallium/targets/rusticl/meson.build
-        landed src/gallium/targets/rusticl/meson.build "install : false" \
-          "rusticl: ICD install disabled, postInstall writes the opencl output's own with an absolute path"
-      '';
+        postPatch = patchAssertions + ''
+          patchShebangs .
 
-      # Remove outputs that won't be populated with the selected drivers
-      outputs = filterOutputs (old.outputs or [ "out" ]);
+          # Replicate opencl.patch effect: use clang-libdir meson option instead of
+          # the LLVM cmake query. Fail loud if the upstream pattern is gone so an
+          # auto-update bump surfaces the drift instead of silently shipping a
+          # broken OpenCL build.
+          substituteInPlace meson.build \
+            --replace-fail "dep_llvm.get_variable(cmake : 'LLVM_LIBRARY_DIR', configtool: 'libdir')" \
+                           "get_option('clang-libdir')"
 
-      mesonFlags = filterMesonFlags (overrideDriverFlags (old.mesonFlags or [ ]));
+          present meson.options "option(" "meson.options holds Mesa's build options"
+          if ! grep -qF "clang-libdir" meson.options; then
+            cat ${./clang-libdir-option.meson} >> meson.options
+          fi
+          landed meson.options "clang-libdir" "meson.options declares clang-libdir"
 
-      # why: a narrowed build has no cross_tools or spirv2dxil output for nixpkgs' lines to fill
-      postInstall = lib.concatStringsSep "\n" (
-        lib.filter (
-          line:
-          (hasCrossToolDrivers || !lib.hasInfix "$cross_tools" line)
-          && (hasD3d12 || !lib.hasInfix "$spirv2dxil" line)
-        ) (lib.splitString "\n" old.postInstall)
-      );
+          sed -i '/configure_file/,/^)/{s/install : true/install : false/}' \
+            src/gallium/targets/rusticl/meson.build
+          landed src/gallium/targets/rusticl/meson.build "install : false" \
+            "rusticl: ICD install disabled, postInstall writes the opencl output's own with an absolute path"
+        '';
 
-      doInstallCheck = true;
-      nativeInstallCheckInputs = [ prev.jq ];
-      installCheckPhase = ''
-        runHook preInstallCheck
-        shopt -s nullglob
-        icds=("$out"/share/vulkan/icd.d/*.json)
-        if [ "''${#icds[@]}" -ne ${toString (builtins.length effectiveVulkan)} ]; then
-          echo "mesa-git: $out/share/vulkan/icd.d holds ''${#icds[@]} Vulkan ICD manifests for the ${toString (builtins.length effectiveVulkan)} Vulkan drivers built: ${lib.concatStringsSep "," effectiveVulkan}"
-          exit 1
-        fi
-        for manifest in "''${icds[@]}" "$out"/share/vulkan/{im,ex}plicit_layer.d/*.json "$out"/share/glvnd/egl_vendor.d/*.json; do
-          library=$(jq -r '(.ICD // .layer).library_path' "$manifest")
-          if [ ! -f "$library" ]; then
-            echo "mesa-git: $manifest names the library $library, which is not a file"
+        # Remove outputs that won't be populated with the selected drivers
+        outputs = filterOutputs (old.outputs or [ "out" ]);
+
+        mesonFlags = filterMesonFlags (old.mesonFlags or [ ]);
+
+        # why: a narrowed build has no cross_tools or spirv2dxil output for nixpkgs' lines to fill
+        postInstall = lib.concatStringsSep "\n" (
+          lib.filter (
+            line:
+            (hasCrossToolDrivers || !lib.hasInfix "$cross_tools" line)
+            && (hasD3d12 || !lib.hasInfix "$spirv2dxil" line)
+          ) (lib.splitString "\n" old.postInstall)
+        );
+
+        doInstallCheck = true;
+        nativeInstallCheckInputs = [ prev.jq ];
+        installCheckPhase = ''
+          runHook preInstallCheck
+          shopt -s nullglob
+          icds=("$out"/share/vulkan/icd.d/*.json)
+          if [ "''${#icds[@]}" -ne ${toString (builtins.length vulkanDrivers)} ]; then
+            echo "mesa-git: $out/share/vulkan/icd.d holds ''${#icds[@]} Vulkan ICD manifests for the ${toString (builtins.length vulkanDrivers)} Vulkan drivers built: ${lib.concatStringsSep "," vulkanDrivers}"
             exit 1
           fi
-        done
-        shopt -u nullglob
-        rusticl=$(<"$opencl/etc/OpenCL/vendors/rusticl.icd")
-        if [ ! -f "$rusticl" ]; then
-          echo "mesa-git: the OpenCL ICD names $rusticl, which is not a file"
-          exit 1
-        fi
-        dangling=$(find "$out" -xtype l)
-        if [ -n "$dangling" ]; then
-          echo "mesa-git: links in $out point at nothing: $dangling"
-          exit 1
-        fi
-        runHook postInstallCheck
-      '';
+          for manifest in "''${icds[@]}" "$out"/share/vulkan/{im,ex}plicit_layer.d/*.json "$out"/share/glvnd/egl_vendor.d/*.json; do
+            library=$(jq -r '(.ICD // .layer).library_path' "$manifest")
+            if [ ! -f "$library" ]; then
+              echo "mesa-git: $manifest names the library $library, which is not a file"
+              exit 1
+            fi
+          done
+          shopt -u nullglob
+          rusticl=$(<"$opencl/etc/OpenCL/vendors/rusticl.icd")
+          if [ ! -f "$rusticl" ]; then
+            echo "mesa-git: the OpenCL ICD names $rusticl, which is not a file"
+            exit 1
+          fi
+          dangling=$(find "$out" -xtype l)
+          if [ -n "$dangling" ]; then
+            echo "mesa-git: links in $out point at nothing: $dangling"
+            exit 1
+          fi
+          runHook postInstallCheck
+        '';
 
-      env = (old.env or { }) // {
-        MESON_PACKAGE_CACHE_DIR = packageCache;
-      };
+        env = (old.env or { }) // {
+          MESON_PACKAGE_CACHE_DIR = packageCache;
+        };
 
-      meta = (old.meta or { }) // {
-        description = "Mesa (git main) - bleeding-edge 3D graphics library";
-      };
-    });
+        meta = (old.meta or { }) // {
+          description = "Mesa (git main) - bleeding-edge 3D graphics library";
+        };
+      }
+    );
+
+  narrowed =
+    baseMesa:
+    {
+      vendors ? [ ],
+      galliumDrivers ? null,
+      vulkanDrivers ? null,
+    }:
+    let
+      ofVendors = resolveDrivers vendors;
+    in
+    mesaGitOverride baseMesa (
+      lib.optionalAttrs (vendors != [ ]) {
+        galliumDrivers = ofVendors.gallium;
+        vulkanDrivers = ofVendors.vulkan;
+      }
+      // lib.filterAttrs (_: drivers: drivers != null) { inherit galliumDrivers vulkanDrivers; }
+    );
 
 in
 {
@@ -288,61 +266,8 @@ in
   #   pkgs.mkMesaGit { vendors = [ "amd" "intel" ]; }  # iGPU + dGPU
   #   pkgs.mkMesaGit { galliumDrivers = [ "radeonsi" "llvmpipe" ]; vulkanDrivers = [ "amd" ]; }
   #
-  mkMesaGit =
-    {
-      vendors ? [ ],
-      galliumDrivers ? null,
-      vulkanDrivers ? null,
-    }:
-    let
-      resolved = resolveDrivers vendors;
-      gd =
-        if galliumDrivers != null then
-          galliumDrivers
-        else if vendors != [ ] then
-          resolved.gallium
-        else
-          null;
-      vd =
-        if vulkanDrivers != null then
-          vulkanDrivers
-        else if vendors != [ ] then
-          resolved.vulkan
-        else
-          null;
-    in
-    mesaGitOverride prev.mesa {
-      galliumDrivers = gd;
-      vulkanDrivers = vd;
-    };
-
-  mkMesaGit32 =
-    {
-      vendors ? [ ],
-      galliumDrivers ? null,
-      vulkanDrivers ? null,
-    }:
-    let
-      resolved = resolveDrivers vendors;
-      gd =
-        if galliumDrivers != null then
-          galliumDrivers
-        else if vendors != [ ] then
-          resolved.gallium
-        else
-          null;
-      vd =
-        if vulkanDrivers != null then
-          vulkanDrivers
-        else if vendors != [ ] then
-          resolved.vulkan
-        else
-          null;
-    in
-    mesaGitOverride prev.pkgsi686Linux.mesa {
-      galliumDrivers = gd;
-      vulkanDrivers = vd;
-    };
+  mkMesaGit = narrowed prev.mesa;
+  mkMesaGit32 = narrowed prev.pkgsi686Linux.mesa;
 
   # Expose presets and resolver for downstream modules
   mesa-git-lib = {

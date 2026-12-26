@@ -97,7 +97,8 @@ nixpkgs builds. It also adds two functions that narrow the build,
 
 Both functions also take exact driver lists, `galliumDrivers` and
 `vulkanDrivers`, in place of vendors. An exact list is used as written, with
-nothing added to it.
+nothing added to it. If you give only one of them, the other stays the list
+nixpkgs builds.
 
 To build the package on its own:
 
