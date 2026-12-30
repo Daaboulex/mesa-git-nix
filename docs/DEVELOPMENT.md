@@ -24,7 +24,8 @@ confirms the pinned commit and the version string.
 The check `renders-in-software` starts a compositor in the Nix sandbox and draws
 in it with this build: OpenGL through `eglinfo`, Vulkan through `vulkaninfo` and
 `vkcube`. It uses Mesa's software drivers, so it proves the libraries and their
-loaders, and no GPU's driver.
+loaders, and no GPU's driver. `computes-in-software` does the same for OpenCL:
+it runs a small kernel through Rusticl on the processor and compares the result.
 
 CI is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 

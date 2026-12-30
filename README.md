@@ -63,7 +63,23 @@ OpenGL over Vulkan and the drivers for virtual machines.
 A machine with two graphics cards lists both vendors, for example
 `[ "intel" "nvidia" ]` for an Intel integrated card beside an NVIDIA one.
 
-Both options, with type and default: [docs/OPTIONS.md](docs/OPTIONS.md).
+## OpenCL
+
+`mesa-git.opencl = true;` also installs Rusticl, the OpenCL driver of the same
+build. Mesa offers Apple, Qualcomm Adreno and Arm Mali GPUs through it by
+itself. For any other card, name its driver:
+
+```nix
+{
+  mesa-git.opencl = true;
+  environment.variables.RUSTICL_ENABLE = "radeonsi";
+}
+```
+
+That is `radeonsi` for AMD, `iris` for Intel and `nouveau` for NVIDIA.
+`clinfo` then lists the card under the platform `rusticl`.
+
+Every option, with type and default: [docs/OPTIONS.md](docs/OPTIONS.md).
 
 ## Check that it is in use
 

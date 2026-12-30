@@ -8,7 +8,7 @@ Declared in [module.nix](../module.nix).
 
 ### `mesa-git.enable`
 
-Whether to enable Use mesa-git (bleeding-edge) instead of nixpkgs mesa.
+Whether to enable Mesa built from its main branch, in place of the one nixpkgs ships.
 
 Type: `boolean`. Default: `false`.
 
@@ -30,3 +30,15 @@ Example:
   "amd"
 ]
 ```
+
+### `mesa-git.opencl`
+
+Install Rusticl as well, the OpenCL driver of the same build, for
+64-bit programs. It takes about 1 GB more.
+
+Mesa offers Apple, Qualcomm Adreno and Arm Mali GPUs through it by
+itself. Any other card stays hidden until the environment variable
+`RUSTICL_ENABLE` names its driver: `radeonsi` for AMD, `iris` for
+Intel, `nouveau` for NVIDIA.
+
+Type: `boolean`. Default: `false`.

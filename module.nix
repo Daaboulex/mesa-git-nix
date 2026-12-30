@@ -14,7 +14,7 @@ let
 in
 {
   options.mesa-git = {
-    enable = lib.mkEnableOption "Use mesa-git (bleeding-edge) instead of nixpkgs mesa";
+    enable = lib.mkEnableOption "Mesa built from its main branch, in place of the one nixpkgs ships";
 
     drivers = lib.mkOption {
       type = lib.types.listOf (
@@ -35,10 +35,25 @@ in
         An empty list (default) builds all drivers.
       '';
     };
+
+    opencl = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Install Rusticl as well, the OpenCL driver of the same build, for
+        64-bit programs. It takes about 1 GB more.
+
+        Mesa offers Apple, Qualcomm Adreno and Arm Mali GPUs through it by
+        itself. Any other card stays hidden until the environment variable
+        `RUSTICL_ENABLE` names its driver: `radeonsi` for AMD, `iris` for
+        Intel, `nouveau` for NVIDIA.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
     hardware.graphics.package = lib.mkForce mesaPkg;
     hardware.graphics.package32 = lib.mkForce mesaPkg32;
+    hardware.graphics.extraPackages = lib.mkIf cfg.opencl [ mesaPkg.opencl ];
   };
 }

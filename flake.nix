@@ -112,7 +112,23 @@
             '';
           };
 
+          checks.computes-in-software =
+            pkgs.runCommand "mesa-git-computes-in-software"
+              {
+                nativeBuildInputs = [ (pkgs.python3.withPackages (python: [ python.pyopencl ])) ];
+                env = {
+                  OCL_ICD_VENDORS = "${pkgs.mesa-git.opencl}/etc/OpenCL/vendors";
+                  RUSTICL_ENABLE = "llvmpipe";
+                };
+              }
+              ''
+                export HOME=$TMPDIR XDG_CACHE_HOME=$TMPDIR
+                python3 ${./tests/compute.py} '${pkgs.lib.head (pkgs.lib.splitString "-" pkgs.mesa-git.version)}'
+                touch $out
+              '';
+
           checks.module-eval-nixos = moduleEval { };
+          checks.module-eval-nixos-opencl = moduleEval { opencl = true; };
           checks.module-eval-nixos-drivers = moduleEval { drivers = [ "amd" ]; };
         };
     };
